@@ -1,7 +1,7 @@
 from typing import Any
-from matplotlib.animation import FuncAnimation
-from matplotlib.colors import is_color_like
-import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation  # type:ignore[import-untyped]
+from matplotlib.colors import is_color_like  # type:ignore[import-untyped]
+import matplotlib.pyplot as plt  # type:ignore[import-untyped]
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -56,7 +56,7 @@ def render_matplotlib_simulation(
     frames = _build_turn_positions(graph, turns, nb_drones)
     fig, ax = plt.subplots(figsize=(11, 6))
     fig.canvas.manager.set_window_title(
-        "Fly-in Drone Simulation")  # type: ignore[union-attr]
+        "Fly-in Drone Simulation")
 
     # Draw connections
     for conn in graph.connections:
@@ -170,7 +170,7 @@ def render_matplotlib_simulation(
         return [drone_artist, title_text, *drone_labels]
 
     # Keep reference on fig so garbage collection doesn't stop animation
-    fig._anim = FuncAnimation(  # type: ignore[attr-defined]
+    fig._anim = FuncAnimation(
         fig,
         update,
         frames=len(frames),
