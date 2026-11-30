@@ -1,29 +1,69 @@
+"""Parser and validator for raw drone map configuration files."""
+
 from src.model.models import ZoneSpec, ConnSpec, ParsedMap
 
 
 def parse_positive_int(raw: str, field_name: str) -> int:
-    """Parse a positive integer (> 0) or raise ValueError."""
+    """Parse a strictly positive integer (> 0) from a raw string.
+
+    Args:
+        raw: The raw string value to parse.
+        field_name: The name of the field being parsed, used in error messages.
+
+    Returns:
+        The parsed positive integer.
+
+    Raises:
+        ValueError: If `raw` is not a valid integer or is less than or equal
+            to zero.
+    """
     try:
         value = int(raw.strip())
     except ValueError as err:
-        raise ValueError(f"{field_name} must be an integer,\
-                          got {raw!r}") from err
+        raise ValueError(
+            f"{field_name} must be an integer, got {raw!r}"
+        ) from err
     if value <= 0:
         raise ValueError(f"{field_name} must be positive, got {value}")
     return value
 
 
 def parse_int(raw: str, field_name: str) -> int:
-    """Parse an integer or raise ValueError."""
+    """Parse an integer from a raw string.
+
+    Args:
+        raw: The raw string value to parse.
+        field_name: The name of the field being parsed, used in error messages.
+
+    Returns:
+        The parsed integer.
+
+    Raises:
+        ValueError: If `raw` cannot be converted to an integer.
+    """
     try:
         return int(raw.strip())
     except ValueError as err:
-        raise ValueError(f"{field_name} must be an integer,\
-                          got {raw!r}") from err
+        raise ValueError(
+            f"{field_name} must be an integer, got {raw!r}"
+        ) from err
 
 
 def zone_maker(specs: str) -> ZoneSpec:
-    """Parse a zone definition string into a ZoneSpec."""
+    """Parse a zone definition string into a `ZoneSpec` object.
+
+    Expected format: `<name> <x> <y> [color=<c> zone=<z> max_drones=<n>]`
+
+    Args:
+        specs: The raw specification substring following the hub prefix.
+
+    Returns:
+        A populated `ZoneSpec` instance.
+
+    Raises:
+        ValueError: If the specification format, zone name, coordinates, zone
+            type, or optional bracketed parameters are invalid.
+    """
     valid_zone_types = {"normal", "blocked", "restricted", "priority"}
     parts = specs.strip().split()
     if len(parts) < 3:
@@ -67,7 +107,20 @@ def zone_maker(specs: str) -> ZoneSpec:
 
 
 def connection_maker(specs: str) -> ConnSpec:
-    """Parse a connection definition string into a ConnSpec."""
+    """Parse a connection definition string into a `ConnSpec` object.
+
+    Expected format: `<zone1>-<zone2> [max_link_capacity=<n>]`
+
+    Args:
+        specs: The raw specification substring following `connection:`.
+
+    Returns:
+        A populated `ConnSpec` instance.
+
+    Raises:
+        ValueError: If the endpoint names are malformed, identical, or if
+            optional link capacity metadata is invalid.
+    """
     parts = specs.strip().split()
     if len(parts) not in (1, 2):
         raise ValueError("Wrong connection data insertion format")
@@ -94,7 +147,18 @@ def connection_maker(specs: str) -> ConnSpec:
 
 
 def validate_structure(metadata: ParsedMap) -> None:
-    """Validate that start_hub and end_hub exist and zone names are unique."""
+    """Validate structural integrity of a `ParsedMap`.
+
+    Ensures both `start_hub` and `end_hub` are present and that all zone names
+    across the map are unique.
+
+    Args:
+        metadata: The `ParsedMap` container to validate.
+
+    Raises:
+        ValueError: If `start_hub` or `end_hub` is missing, or if duplicate
+            zone names exist.
+    """
     if metadata.start_hub is None:
         raise ValueError("Missing start_hub definition")
     if metadata.end_hub is None:
@@ -107,7 +171,19 @@ def validate_structure(metadata: ParsedMap) -> None:
 
 
 def parse_metadata(raw: str) -> ParsedMap:
-    """Parse raw map file text into a validated ParsedMap object."""
+    """Parse raw map file text into a validated `ParsedMap` object.
+
+    Strips comments and blank lines, parses drone count, hubs, and
+    connections, and validates overall map structure. Any validation errors are
+    printed to stdout and flagged via `metadata.error = 1`.
+
+    Args:
+        raw: The complete raw text content of a map file.
+
+    Returns:
+        A `ParsedMap` object containing the parsed entities and an `error` flag
+        (`0` on success, `1` on failure).
+    """
     metadata = ParsedMap()
     cleaned_lines: list[tuple[int, str]] = []
     for idx, line in enumerate(raw.splitlines(), start=1):

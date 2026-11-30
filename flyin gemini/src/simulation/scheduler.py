@@ -1,3 +1,5 @@
+"""Space-time A* fleet scheduler for collision-free drone routing."""
+
 from collections import defaultdict
 from dataclasses import dataclass
 import heapq
@@ -8,7 +10,17 @@ from src.model.models import Connection, Graph, Zone
 
 @dataclass
 class DroneAction:
-    """Represents a single drone's movement on a specific turn."""
+    """Represents a single drone's movement or transit state on a specific\
+ turn.
+
+    Attributes:
+        turn: The 1-indexed simulation turn in which this action occurs.
+        drone_id: The 1-indexed identifier of the drone performing the action.
+        label: The output token label (destination zone name or link name).
+        zone: The target `Zone` associated with this movement.
+        in_transit: Whether the drone is mid-flight entering a restricted zone
+            (True on the first turn of a 2-turn move). Defaults to False.
+    """
 
     turn: int
     drone_id: int
@@ -18,9 +30,28 @@ class DroneAction:
 
 
 class FleetScheduler:
-    """Schedules collision-free, capacity-aware routes for all drones."""
+    """Schedules collision-free, capacity-aware routes for all drones.
+
+    Uses prioritized space-time A* search over `(zone_name, turn)` states,
+    reserving zone and connection capacities as each drone's path is planned.
+
+    Attributes:
+        graph: The network `Graph` containing zones and connections.
+        nb_drones: Total number of drones to schedule.
+        dist_to_end: Heuristic cost-to-go from every zone to `graph.end`.
+        zone_occ: Reservation table mapping `(zone_name, turn)` to occupied
+            drone count.
+        conn_occ: Reservation table mapping `(edge_frozenset, turn)` to active
+            traversals.
+    """
 
     def __init__(self, graph: Graph, nb_drones: int) -> None:
+        """Initialize the `FleetScheduler` and precompute heuristic distances.
+
+        Args:
+            graph: The network `Graph` to route drones through.
+            nb_drones: Total number of drones to schedule.
+        """
         self.graph: Graph = graph
         self.nb_drones: int = nb_drones
         self.dist_to_end: dict[str, float] = compute_distances_to_end(graph)
@@ -30,10 +61,25 @@ class FleetScheduler:
         self.conn_occ: dict[tuple[frozenset[str], int], int] = defaultdict(int)
 
     def is_solvable(self) -> bool:
-        """Check if at least one valid path exists from start to end."""
+        """Check whether at least one valid path exists from start to end.
+
+        Returns:
+            True if `graph.end` is reachable from `graph.start`, False
+            otherwise.
+        """
         return self.dist_to_end[self.graph.start.name] < math.inf
 
     def _can_enter_zone(self, zone: Zone, turn: int) -> bool:
+        """Check whether a zone can accept an additional drone on a given turn.
+
+        Args:
+            zone: The target `Zone` to check.
+            turn: The simulation turn at which the drone would occupy the zone.
+
+        Returns:
+            True if the zone is not blocked and has available capacity on
+            `turn`, False otherwise.
+        """
         if zone.zone_type == "blocked":
             return False
         if zone.unlimited:
@@ -41,13 +87,40 @@ class FleetScheduler:
         return self.zone_occ[(zone.name, turn)] < zone.max_drones
 
     def _can_use_conn(self, conn: Connection, turn: int) -> bool:
+        """Check whether a connection has remaining capacity on a given turn.
+
+        Args:
+            conn: The `Connection` edge to check.
+            turn: The simulation turn on which traversal begins.
+
+        Returns:
+            True if current usage on `turn` is below `conn.max_link_capacity`,
+            False otherwise.
+        """
         key = (frozenset({conn.zone_a.name, conn.zone_b.name}), turn)
         return self.conn_occ[key] < conn.max_link_capacity
 
     def _plan_single_drone(
         self, drone_id: int, max_turns: int
     ) -> list[DroneAction]:
-        """Find minimum-turn conflict-free path in (zone, turn) state space."""
+        """Find a minimum-turn conflict-free path in `(zone, turn)` state \
+space.
+
+        Runs space-time A* for a single drone and commits its zone and link
+        reservations to `self.zone_occ` and `self.conn_occ`.
+
+        Args:
+            drone_id: The 1-indexed identifier of the drone being planned.
+            max_turns: Upper turn limit before aborting the search.
+
+        Returns:
+            An ordered list of `DroneAction` objects for this drone from start
+            to end.
+
+        Raises:
+            RuntimeError: If no valid conflict-free route can be found within
+                `max_turns`.
+        """
         start_name = self.graph.start.name
         end_name = self.graph.end.name
 
@@ -178,8 +251,8 @@ class FleetScheduler:
 
         if goal_state is None:
             raise RuntimeError(
-                f"Could not schedule drone D{drone_id}\
-                      within {max_turns} turns"
+                f"Could not schedule drone D{drone_id} "
+                f"within {max_turns} turns"
             )
 
         # Reconstruct path and commit reservations
@@ -212,7 +285,19 @@ class FleetScheduler:
         return all_actions
 
     def schedule_all(self) -> list[list[DroneAction]]:
-        """Schedule all drones and return actions grouped by turn."""
+        """Schedule all drones sequentially and return actions grouped by turn.
+
+        Returns:
+            A list of turn lists, where each inner list contains `DroneAction`
+            objects sorted by `drone_id` for that turn.
+
+        Raises:
+            ValueError: If no path exists between `graph.start` and\
+ `graph.end`.
+            RuntimeError: If any individual drone cannot be scheduled within\
+ the
+                calculated turn horizon.
+        """
         if not self.is_solvable():
             raise ValueError("Map is unsolvable: no path from start to end.")
 
@@ -237,7 +322,15 @@ class FleetScheduler:
 
 
 def format_output(turns: list[list[DroneAction]]) -> list[str]:
-    """Format scheduled drone actions into subject-compliant output lines."""
+    """Format scheduled drone actions into subject-compliant output lines.
+
+    Args:
+        turns: A list of turn-by-turn lists of `DroneAction` objects.
+
+    Returns:
+        A list of formatted strings (one per turn), with space-separated
+        tokens formatted as `'D<drone_id>-<label>'`.
+    """
     lines: list[str] = []
     for turn_actions in turns:
         tokens = [f"D{act.drone_id}-{act.label}" for act in turn_actions]

@@ -1,3 +1,5 @@
+"""Visualization utilities for rendering drone simulation results."""
+
 from typing import Any
 from matplotlib.animation import FuncAnimation  # type:ignore[import-untyped]
 from matplotlib.colors import is_color_like  # type:ignore[import-untyped]
@@ -10,7 +12,16 @@ from src.simulation.scheduler import DroneAction
 
 
 def _resolve_color(raw_color: str | None, fallback: str = "#4a90e2") -> str:
-    """Return a valid Matplotlib color string or a safe fallback."""
+    """Return a valid Matplotlib color string or a safe fallback.
+
+    Args:
+        raw_color: The requested color name or hex string, if provided.
+        fallback: The default hex color string to use if `raw_color` is None
+            or invalid. Defaults to "#4a90e2".
+
+    Returns:
+        A validated Matplotlib-compatible color string.
+    """
     if raw_color and is_color_like(raw_color):
         return raw_color
     return fallback
@@ -19,7 +30,21 @@ def _resolve_color(raw_color: str | None, fallback: str = "#4a90e2") -> str:
 def _build_turn_positions(
     graph: Graph, turns: list[list[DroneAction]], nb_drones: int
 ) -> list[dict[int, tuple[float, float]]]:
-    """Compute (x, y) coordinates for every drone at Turn 0..N."""
+    """Compute (x, y) coordinates for every drone from Turn 0 through Turn N.
+
+    Drones in transit between zones are positioned at the midpoint between
+    their origin and destination zones.
+
+    Args:
+        graph: The network graph containing zones and starting coordinates.
+        turns: A list of turn-by-turn lists of scheduled `DroneAction` objects.
+        nb_drones: The total number of drones in the simulation.
+
+    Returns:
+        A list of frame dictionaries (one per turn, starting at Turn 0), where
+        each dictionary maps a 1-indexed `drone_id` to an `(x, y)` coordinate
+        tuple.
+    """
     start_pos = (float(graph.start.x), float(graph.start.y))
     current_pos: dict[int, tuple[float, float]] = {
         drone_id: start_pos for drone_id in range(1, nb_drones + 1)
@@ -52,11 +77,20 @@ def _build_turn_positions(
 def render_matplotlib_simulation(
     graph: Graph, turns: list[list[DroneAction]], nb_drones: int
 ) -> None:
-    """Open an interactive Matplotlib window animating drone movements."""
+    """Open an interactive Matplotlib window animating drone movements.
+
+    Renders the graph topology (zones, capacities, and connections) and\
+ animates
+    drone positions turn by turn, grouping overlapping drone labels.
+
+    Args:
+        graph: The network graph to draw.
+        turns: A list of turn-by-turn lists of scheduled `DroneAction` objects.
+        nb_drones: The total number of drones in the simulation.
+    """
     frames = _build_turn_positions(graph, turns, nb_drones)
     fig, ax = plt.subplots(figsize=(11, 6))
-    fig.canvas.manager.set_window_title(
-        "Fly-in Drone Simulation")
+    fig.canvas.manager.set_window_title("Fly-in Drone Simulation")
 
     # Draw connections
     for conn in graph.connections:
@@ -133,6 +167,14 @@ def render_matplotlib_simulation(
     ax.grid(True, linestyle="--", alpha=0.3)
 
     def update(frame_idx: int) -> list[Any]:
+        """Update Matplotlib artists for a specific animation frame.
+
+        Args:
+            frame_idx: The index of the current turn frame to render.
+
+        Returns:
+            A list of updated Matplotlib Artist objects for rendering.
+        """
         for lbl in drone_labels:
             lbl.remove()
         drone_labels.clear()
@@ -158,7 +200,7 @@ def render_matplotlib_simulation(
                     boxstyle="round,pad=0.2",
                     fc="#222222",
                     ec="none",
-                    alpha=0.85
+                    alpha=0.85,
                 ),
                 ha="center",
                 va="bottom",
@@ -185,7 +227,13 @@ def render_matplotlib_simulation(
 def render_simulation_summary(
     graph: Graph, turns: list[list[DroneAction]], nb_drones: int
 ) -> None:
-    """Display colored terminal table and launch Matplotlib graph animation."""
+    """Display a colored terminal table and launch the Matplotlib animation.
+
+    Args:
+        graph: The network graph containing zones and connections.
+        turns: A list of turn-by-turn lists of scheduled `DroneAction` objects.
+        nb_drones: The total number of drones in the simulation.
+    """
     console = Console()
     table = Table(
         title=f"Fly-in Simulation ({nb_drones} drones, {len(turns)} turns)",

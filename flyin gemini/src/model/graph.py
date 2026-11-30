@@ -1,10 +1,23 @@
+"""Graph construction and pathfinding heuristic utilities."""
+
 import heapq
 import math
 from src.model.models import ParsedMap, Graph, Zone
 
 
 def build_graph(parsed: ParsedMap) -> Graph:
-    """Construct a Graph instance from a ParsedMap."""
+    """Construct a `Graph` instance from a validated `ParsedMap`.
+
+    Start and end hubs are configured with unlimited drone capacity, while
+    intermediate hubs adhere to their specified `max_drones` limits.
+
+    Args:
+        parsed: The validated `ParsedMap` containing zone and connection specs.
+
+    Returns:
+        A fully populated `Graph` instance with `start` and `end` attributes
+        assigned.
+    """
     assert parsed.start_hub is not None and parsed.end_hub is not None
     graph = Graph()
     graph.add_zone(parsed.start_hub, unlimited=True)
@@ -19,12 +32,27 @@ def build_graph(parsed: ParsedMap) -> Graph:
 
 
 def move_cost(zone: Zone) -> int:
-    """Return actual simulation turn cost to enter a zone."""
+    """Return the simulation turn cost required to enter a zone.
+
+    Args:
+        zone: The destination `Zone` being entered.
+
+    Returns:
+        `2` if the zone is `"restricted"`, otherwise `1`.
+    """
     return 2 if zone.zone_type == "restricted" else 1
 
 
 def heuristic_cost(zone: Zone) -> float:
-    """Return routing weight favoring priority zones over normal zones."""
+    """Return routing weight favoring priority zones over normal zones.
+
+    Args:
+        zone: The destination `Zone` being evaluated.
+
+    Returns:
+        `2.0` for `"restricted"` zones, `0.999` for `"priority"` zones, and
+        `1.0` for `"normal"` zones.
+    """
     if zone.zone_type == "restricted":
         return 2.0
     if zone.zone_type == "priority":
@@ -33,7 +61,17 @@ def heuristic_cost(zone: Zone) -> float:
 
 
 def compute_distances_to_end(graph: Graph) -> dict[str, float]:
-    """Run reverse Dijkstra from graph.end to get weighted cost-to-go."""
+    """Run reverse Dijkstra from `graph.end` to compute weighted cost-to-go.
+
+    Blocked zones are excluded from traversal and remain at `math.inf`.
+
+    Args:
+        graph: The network `Graph` to analyze.
+
+    Returns:
+        A dictionary mapping each zone name to its minimum heuristic cost to
+        reach `graph.end` (`math.inf` if unreachable).
+    """
     distances: dict[str, float] = {
         name: math.inf for name in graph.zones
     }
